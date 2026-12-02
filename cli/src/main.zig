@@ -2749,7 +2749,33 @@ fn helpFor(cmd: []const u8) ?[]const u8 {
     return m.get(cmd);
 }
 
-fn run(c: Ctx, args: []const []const u8) !u8 {
+/// Sposta `-w DIR` / `--work DIR` / `--work=DIR` scritti prima del comando
+/// subito dopo di esso: `wk -w DIR new-step …` ≡ `wk new-step -w DIR …`.
+fn hoistGlobalWork(a: std.mem.Allocator, args: []const []const u8) ![]const []const u8 {
+    var lead: List = .empty;
+    var i: usize = 1;
+    while (i < args.len) {
+        const arg = args[i];
+        if (std.mem.eql(u8, arg, "-w") or std.mem.eql(u8, arg, "--work")) {
+            if (i + 1 >= args.len) return fail("--work requires a value", .{});
+            try lead.appendSlice(a, &.{ arg, args[i + 1] });
+            i += 2;
+        } else if (std.mem.startsWith(u8, arg, "--work=")) {
+            try lead.append(a, arg);
+            i += 1;
+        } else break;
+    }
+    if (lead.items.len == 0) return args;
+    if (i >= args.len) return args[0..1]; // solo `-w DIR`: mostra l'help
+    var out: List = .empty;
+    try out.appendSlice(a, &.{ args[0], args[i] });
+    try out.appendSlice(a, lead.items);
+    try out.appendSlice(a, args[i + 1 ..]);
+    return out.items;
+}
+
+fn run(c: Ctx, raw_args: []const []const u8) !u8 {
+    const args = try hoistGlobalWork(c.a, raw_args);
     if (args.len < 2) {
         try c.out.writeAll(H.main);
         return 0;
@@ -2904,4 +2930,18 @@ test "Session: owner survives format and parse" {
     try std.testing.expectEqualStrings("abc-123", s.owner);
     try std.testing.expectEqual(@as(i64, 10), s.limit);
     try std.testing.expectEqualStrings("", parseSession("started x; baseline 0; limit 5").?.owner);
+}
+
+test "hoistGlobalWork: -w/--work prima del comando" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const r1 = try hoistGlobalWork(a, &.{ "wk", "-w", "D", "new-step", "--title", "T" });
+    try std.testing.expectEqual(@as(usize, 6), r1.len);
+    for ([_][]const u8{ "wk", "new-step", "-w", "D", "--title", "T" }, r1) |e, g| try std.testing.expectEqualStrings(e, g);
+    const r2 = try hoistGlobalWork(a, &.{ "wk", "--work=D", "list" });
+    for ([_][]const u8{ "wk", "list", "--work=D" }, r2) |e, g| try std.testing.expectEqualStrings(e, g);
+    const r3 = try hoistGlobalWork(a, &.{ "wk", "list", "-w", "D" });
+    try std.testing.expectEqualStrings("list", r3[1]);
+    try std.testing.expectEqual(@as(usize, 1), (try hoistGlobalWork(a, &.{ "wk", "-w", "D" })).len);
 }

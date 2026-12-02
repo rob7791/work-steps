@@ -37,6 +37,7 @@ pub const main =
     \\GLOBAL OPTIONS
     \\  -w, --work DIR        Work directory; default: $WK_WORK, then search upward
     \\                        for .work/<name>. Multiple works require --work.
+    \\                        Before or after the command: `wk -w DIR list`.
     \\  --format json|text|ids Default json (compact); ids prints one ID per line.
     \\  --brief               Only id, done, label.
     \\  --full                Unabridged values; writes also return updated items.
