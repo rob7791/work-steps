@@ -14,7 +14,7 @@ pub fn build(b: *std.Build) void {
     // versione dal progetto (build.zig.zon) e commit di provenienza, per riconoscere il binario in uso
     const options = b.addOptions();
     options.addOption([]const u8, "version", zon.version);
-    const described: []const u8 = b.option([]const u8, "commit", "Commit di provenienza (default: git describe)") orelse switch (b.runFallible(&.{ "git", "describe", "--always", "--dirty" }, .{ .stderr_behavior = .ignore })) {
+    const described: []const u8 = b.option([]const u8, "commit", "Commit di provenienza (default: git describe)") orelse switch (b.runFallible(&.{ "git", "describe", "--tags", "--always", "--dirty" }, .{ .stderr_behavior = .ignore })) {
         .success => |out| out,
         else => "unknown",
     };
